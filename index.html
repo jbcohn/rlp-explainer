@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en" data-theme="alpine">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Real vs Classic Leading Points — 3D XCTrack Visualizer</title>
+    <meta
+      name="description"
+      content="An interactive 3D explainer comparing PWCA Classic Leading Points with Real Leading Points (RLP) on synthetic and imported XCTrack competition tasks."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main class="page">
+      <!-- Top Header -->
+      <header class="hero">
+        <div class="hero-copy">
+          <div class="hero-eyebrow">Paragliding Competition Scoring · PWCA 2026 &amp; Dimov RLP</div>
+          <h1>Real leading points vs classic leading points</h1>
+          <p class="hero-lead">
+            Classic leading points reward being far along the course early. Real Leading Points (RLP) ask whether anyone was flying in front of you while you glided. Explore both in 3D — or import any real <strong>XCTrack</strong> task.
+          </p>
+        </div>
+        <div class="hero-actions">
+          <button type="button" class="task-pill" id="btnOpenImporter" title="Import XCTrack task (.xctsk, QR string, QR image, or preset)">
+            <span class="task-pill-dot"></span>
+            <span id="activeTaskLabel">50.0 km Alpine Valley</span>
+          </button>
+          <button type="button" class="btn btn-primary" id="btnImportCta">Import XCTrack task</button>
+          <button type="button" class="btn btn-secondary" id="btnThemeToggle" aria-label="Switch visual theme">Dark mode</button>
+        </div>
+      </header>
+
+      <!-- 3-Step Explainer -->
+      <section class="how" aria-label="The idea in three steps">
+        <div class="how-card">
+          <span class="how-num">1</span>
+          <div>
+            <h2>Classic looks at the clock</h2>
+            <p>Measures how early each pilot reaches every distance slice along the speed section using PWCA 2026 distance weighting.</p>
+          </div>
+        </div>
+        <div class="how-card">
+          <span class="how-num">2</span>
+          <div>
+            <h2>Real looks in front of you</h2>
+            <p>While gliding, a 3D dual-zone cone points along your 20-second track vector. Following another pilot inside that cone reduces your leading credit.</p>
+          </div>
+        </div>
+        <div class="how-card">
+          <span class="how-num">3</span>
+          <div>
+            <h2>The two are multiplied</h2>
+            <p>Your share of clean-air gliding time drives a smooth multiplier <code>K</code> applied to classic points, then rescaled across the field.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Scenario & Task Switcher Row -->
+      <div class="toolbar-row">
+        <div class="seg" id="scenBar" role="group" aria-label="Choose how the task is flown"></div>
+        <label class="quick-task">
+          <span>Task:</span>
+          <select id="quickTaskSelect" aria-label="Quick task preset switcher"></select>
+        </label>
+      </div>
+
+      <!-- 3D Viewport Stage -->
+      <section class="card stage-card" aria-label="3D animation of the task">
+        <div class="stage-head">
+          <div>
+            <h2 id="scenTitle">One pilot leads every glide</h2>
+            <p id="scenDesc"></p>
+          </div>
+          <button type="button" class="btn btn-secondary" id="btnLoadChelanOkanogan" hidden>
+            Load Chelan → Okanogan task (68 km)
+          </button>
+        </div>
+
+        <div class="viewport-wrap">
+          <canvas id="stageCanvas"></canvas>
+          <div class="overlay-layer" id="overlayLayer"></div>
+
+          <div class="hud-top">
+            <span class="hud-pill" id="hudProgress">Km 0.0 of 50.0</span>
+            <div class="hud-controls">
+              <div class="cam-seg" id="camBar" role="group" aria-label="Camera mode">
+                <button type="button" data-cam="overview" aria-pressed="true">Overview</button>
+                <button type="button" data-cam="follow" aria-pressed="false">Follow</button>
+                <button type="button" data-cam="chase" aria-pressed="false">Chase</button>
+                <button type="button" data-cam="top" aria-pressed="false">Top</button>
+              </div>
+              <button type="button" class="hud-btn" id="btnAllCones" aria-pressed="false">All cones</button>
+              <button type="button" class="hud-btn" id="btnThermals" aria-pressed="true">Thermals</button>
+              <div class="zoom-pair">
+                <button type="button" class="hud-btn" id="btnZoomIn" aria-label="Zoom in">+</button>
+                <button type="button" class="hud-btn" id="btnZoomOut" aria-label="Zoom out">−</button>
+              </div>
+              <button type="button" class="hud-btn" id="btnResetCam">Reset</button>
+            </div>
+          </div>
+
+          <div class="hud hud-bl">
+            <span class="hud-hint">Drag orbit · Scroll zoom · Space play · 1–6 · C cam</span>
+          </div>
+        </div>
+
+        <!-- Legend strip -->
+        <div class="legend-strip">
+          <span><i class="sw sw-black"></i> Black zone (0% credit)</span>
+          <span><i class="sw sw-grey"></i> Grey zone (ramped credit)</span>
+          <span><i class="sw sw-lead"></i> Clear air (100% leading)</span>
+          <span><i class="sw sw-red"></i> Following pilot in cone</span>
+          <span><i class="sw sw-gaggle"></i> Gaggle gliders</span>
+          <span class="legend-note">Cones pause while thermalling · true 3D angles (1:1 vertical scale)</span>
+        </div>
+
+        <!-- Playback Controls -->
+        <div class="transport">
+          <button type="button" class="btn btn-primary" id="btnPlay">Play</button>
+          <button type="button" class="btn btn-secondary" id="btnRestart">Restart</button>
+          <button type="button" class="btn btn-secondary" id="btnSpeed" aria-label="Playback speed">Speed 1×</button>
+          <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Position in the task" />
+          <span class="clock" id="clockReadout">0:00 / 1:29:00</span>
+        </div>
+      </section>
+
+      <!-- Live Verdicts 2-Column Grid -->
+      <section class="grid-2">
+        <article class="card verdict-card">
+          <h3>Classic leading points</h3>
+          <p class="card-sub">Asks: how far along the course were you, and how early?</p>
+          <div class="chart-box">
+            <canvas id="chartCanvas"></canvas>
+          </div>
+          <div class="km-row" id="liveKmRow"></div>
+          <p class="fine-note">
+            Higher curves reached distance slices earlier. Flat plateaus are thermals; faint curves show the rest of the gaggle. Click or hover the chart to scrub.
+          </p>
+        </article>
+
+        <article class="card verdict-card">
+          <div class="verdict-head-row">
+            <div>
+              <h3>Real leading points</h3>
+              <p class="card-sub">Asks: while gliding, was anyone in front of you?</p>
+            </div>
+            <div class="radar-box" title="Live top-down cone radar for the focused pilot">
+              <canvas id="radarCanvas"></canvas>
+            </div>
+          </div>
+          <div id="livePilotBars" class="pilot-bars"></div>
+          <p class="fine-note">
+            Click a pilot name to toggle and focus their 3D cone + radar. Grey track shows gliding time so far; coloured bar shows the share that counted as leading.
+          </p>
+        </article>
+      </section>
+
+      <!-- Whole Task Comparison Table -->
+      <section class="card">
+        <div class="section-head">
+          <h2>The whole task, two scores</h2>
+          <span class="card-sub">Leading points out of <strong id="availPts">171.1</strong> available.</span>
+        </div>
+
+        <div class="table-wrap">
+          <table class="score-table" id="summaryTable">
+            <thead>
+              <tr>
+                <th>Pilot</th>
+                <th class="num">Time on SS</th>
+                <th class="num">Gliding leading</th>
+                <th class="num">Classic</th>
+                <th class="num">Real</th>
+                <th class="num">Change</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+
+        <p class="verdict-summary" id="verdictText"></p>
+
+        <details class="field-details">
+          <summary>The whole field and the numbers behind it</summary>
+          <div class="table-wrap">
+            <table class="score-table compact" id="fullFieldTable">
+              <thead>
+                <tr>
+                  <th>Pilot</th>
+                  <th class="num">Time</th>
+                  <th class="num">Leading coeff</th>
+                  <th class="num">Ratio</th>
+                  <th class="num">Multiplier K</th>
+                  <th class="num">Classic</th>
+                  <th class="num">Real</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+
+      <!-- Try It Yourself Sandbox -->
+      <section class="sandbox-wrap">
+        <h2 class="section-divider-title">Try it yourself</h2>
+        <div class="grid-2">
+          <article class="card">
+            <div class="card-head-inline">
+              <h3>More pilots</h3>
+              <button type="button" class="btn btn-secondary" id="btnAddPilot">Add a pilot</button>
+            </div>
+            <p class="card-sub">
+              Drop up to 5 extra pilots relative to Lea, Finn, or Sol along any straight or multi-turnpoint course and watch cones &amp; scores update instantly.
+            </p>
+            <div id="extraPilotsList" class="extra-list"></div>
+          </article>
+
+          <article class="card">
+            <div class="card-head-inline">
+              <h3>Scoring settings</h3>
+              <button type="button" class="btn btn-ghost" id="btnResetSettings">Reset to defaults</button>
+            </div>
+            <p class="card-sub">Adjust Daniel Dimov’s RLP cone geometry and multiplier curve in real time.</p>
+            <div class="settings-grid">
+              <label>
+                <span>Black zone radius, m</span>
+                <input type="number" id="setBlackR" min="100" max="3000" step="50" value="750" />
+              </label>
+              <label>
+                <span>Black zone angle, °</span>
+                <input type="number" id="setBlackA" min="5" max="60" step="5" value="30" />
+              </label>
+              <label>
+                <span>Grey zone radius, m</span>
+                <input type="number" id="setGreyR" min="500" max="6000" step="100" value="3000" />
+              </label>
+              <label>
+                <span>Grey zone angle, °</span>
+                <input type="number" id="setGreyA" min="10" max="85" step="5" value="60" />
+              </label>
+              <label>
+                <span>Minimum multiplier K</span>
+                <input type="number" id="setMinK" min="0" max="1" step="0.05" value="0.5" />
+              </label>
+              <label>
+                <span>Several pilots in cone</span>
+                <select id="setRule">
+                  <option value="min">Lowest k counts</option>
+                  <option value="sum">1 ÷ (1 + sum)</option>
+                </select>
+              </label>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- Tactical Takeaways -->
+      <section class="card">
+        <h2>What it means for your flying</h2>
+        <div class="tips-grid">
+          <div class="tip"><strong>Sitting behind costs most</strong><span>Direct lee-line drafting inside 750 m and ±30° sets that gliding second to zero leading credit.</span></div>
+          <div class="tip"><strong>Marked thermals count</strong><span>Gliding straight toward another glider climbing ahead puts them inside your forward cone.</span></div>
+          <div class="tip"><strong>Angle &amp; distance soften</strong><span>Inside the grey zone (750–3000 m, 30°–60°), partial leading credit ramps smoothly from 0 to 1.</span></div>
+          <div class="tip"><strong>Side-by-side stays fair</strong><span>Flying abreast outside ±60° leaves both pilots in clear air with full credit.</span></div>
+          <div class="tip"><strong>Height counts as angle</strong><span>Because the cone is true 3D, a pilot far above or below can fall outside the angular cone.</span></div>
+          <div class="tip"><strong>Thermalling is neutral</strong><span>Whenever the 20 s movement vector points within 70° of vertical, the clock pauses.</span></div>
+          <div class="tip"><strong>Relative to the field</strong><span>Leading time ratio is normalized between the lowest and highest finisher ratio in the task.</span></div>
+          <div class="tip"><strong>Classic progress still matters</strong><span>A high multiplier K only protects points you earned by pushing distance early.</span></div>
+        </div>
+      </section>
+
+      <!-- Methodology Reference -->
+      <section class="card">
+        <h2>How the points are calculated</h2>
+        <div class="formula-grid">
+          <div>
+            <h4>Classic Leading Points (PWCA 2026 Appendix C.6.3)</h4>
+            <p class="formula"><code>LC = Σ w(r) · Δd · t(d) / (1800 · L_ss)</code>, where <code>r = 1 − d/L_ss</code></p>
+            <p class="formula"><code>w(r) = (1 − 10^(9r − 9))^5 · (1 − 10^(−3r))^2</code></p>
+            <p class="formula"><code>Classic = P_avail · max(0, 1 − ∛((LC − LC_min)² / √LC_min))</code></p>
+          </div>
+          <div>
+            <h4>Real Leading Points (Daniel Dimov, Feb 2018)</h4>
+            <p class="formula"><code>k = 1 − (1 − α_part) · (1 − d_part)</code> inside grey zone; <code>0</code> in black; <code>1</code> outside.</p>
+            <p class="formula"><code>Ratio = Σ k / gliding_seconds</code> → normalized <code>e ∈ [0, 1]</code></p>
+            <p class="formula"><code>K = K_min + (1 − K_min) · (2e − e²)</code>, then <code>M = (Classic / Classic_max) · K</code> stretched linearly to <code>[0, P_avail]</code>.</p>
+          </div>
+        </div>
+        <p class="credits">
+          Inspired by <a href="https://skytrackpro.app/rlp/" target="_blank" rel="noopener">SkyTrackPro RLP Explainer</a> and <a href="https://rlp.lurb.org" target="_blank" rel="noopener">rlp.lurb.org</a>. Runs 100% client-side with WGS-84 Vincenty optimization for imported XCTrack tasks.
+        </p>
+      </section>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
